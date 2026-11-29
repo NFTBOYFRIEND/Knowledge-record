@@ -7,6 +7,7 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   const navItems = [
+    { name: 'Overview', path: '/overview' },
     { name: 'Curriculum Manager', path: '/' },
     { name: 'Knowledge Studio', path: '/studio' },
     { name: 'GS Dashboard', path: '/dashboard' },
