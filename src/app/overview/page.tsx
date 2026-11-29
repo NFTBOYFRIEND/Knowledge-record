@@ -65,7 +65,7 @@ export default function KnowledgeOverviewPage() {
           if (metric.key === 'groq_pending_pyqs') {
             query = query.eq('groq_status', 'pending');
           } else if (metric.key === 'unit_pattern_pending_pyqs') {
-            query = query.eq('groq_status', 'completed').eq('mapping_status', 'pending');
+            query = query.eq('mapping_status', 'pending');
           }
 
           const { count, error: queryError } = await query;
