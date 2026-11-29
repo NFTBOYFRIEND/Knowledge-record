@@ -11,7 +11,8 @@ type MetricKey =
   | 'question_patterns'
   | 'knowledge_records'
   | 'difficulty_profiles'
-  | 'pending_pyqs';
+  | 'groq_pending_pyqs'
+  | 'unit_pattern_pending_pyqs';
 
 type Metric = {
   key: MetricKey;
@@ -29,7 +30,8 @@ const metrics: Metric[] = [
   { key: 'question_patterns', label: 'Question Patterns', description: 'Reusable question frameworks', table: 'question_patterns', accent: 'amber', icon: 'P' },
   { key: 'knowledge_records', label: 'Knowledge Records', description: 'Stored factual knowledge', table: 'knowledge_records', accent: 'emerald', icon: 'K' },
   { key: 'difficulty_profiles', label: 'Difficulty Profiles', description: 'Easy, moderate and hard profiles', table: 'difficulty_profiles', accent: 'rose', icon: 'D' },
-  { key: 'pending_pyqs', label: 'PYQs awaiting mapping', description: 'Both Groq and mapping status are pending', table: 'previous_year_questions', accent: 'orange', icon: 'Q' },
+  { key: 'groq_pending_pyqs', label: 'Groq mapping pending', description: 'Subject, topic and subtopic classification is pending', table: 'previous_year_questions', accent: 'orange', icon: 'G' },
+  { key: 'unit_pattern_pending_pyqs', label: 'Learning Unit & Pattern mapping pending', description: 'Curriculum classification is done; Learning Unit and Question Pattern mapping is pending', table: 'previous_year_questions', accent: 'rose', icon: 'M' },
 ];
 
 const accentStyles: Record<string, { icon: string; value: string; border: string }> = {
@@ -60,10 +62,10 @@ export default function KnowledgeOverviewPage() {
             .from(metric.table)
             .select('id', { count: 'exact', head: true });
 
-          if (metric.key === 'pending_pyqs') {
-            query = query
-              .eq('groq_status', 'pending')
-              .eq('mapping_status', 'pending');
+          if (metric.key === 'groq_pending_pyqs') {
+            query = query.eq('groq_status', 'pending');
+          } else if (metric.key === 'unit_pattern_pending_pyqs') {
+            query = query.eq('groq_status', 'completed').eq('mapping_status', 'pending');
           }
 
           const { count, error: queryError } = await query;
@@ -129,7 +131,7 @@ export default function KnowledgeOverviewPage() {
                 <div className={`flex h-10 w-10 items-center justify-center rounded-xl text-sm font-black ${style.icon}`}>
                   {metric.icon}
                 </div>
-                {metric.key === 'pending_pyqs' && (
+                {(metric.key === 'groq_pending_pyqs' || metric.key === 'unit_pattern_pending_pyqs') && (
                   <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-orange-700">Needs attention</span>
                 )}
               </div>
@@ -146,10 +148,9 @@ export default function KnowledgeOverviewPage() {
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-bold text-slate-900">PYQ mapping queue</h2>
+            <h2 className="font-bold text-slate-900">PYQ mapping queues</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Counts only rows where <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">groq_status = pending</code> and{' '}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">mapping_status = pending</code>.
+              The two queues are counted independently: Groq classification first, then Learning Unit and Question Pattern mapping after Groq is complete.
             </p>
           </div>
           <Link href="/pyq-pipeline" className="text-sm font-bold text-blue-700 hover:text-blue-800 hover:underline">
