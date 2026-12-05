@@ -18,8 +18,7 @@ type MappingKey =
   | 'topic_id'
   | 'subtopic_id'
   | 'learning_unit_id'
-  | 'question_pattern_id'
-  | 'knowledge_record_id';
+  | 'question_pattern_id';
 
 type Counts = Record<EntityKey, number> & {
   pyqTotal: number;
@@ -43,7 +42,6 @@ const mappingRows: { key: MappingKey; label: string; note: string }[] = [
   { key: 'subtopic_id', label: 'Subtopic', note: 'PYQs linked to a subtopic' },
   { key: 'learning_unit_id', label: 'Learning Unit', note: 'PYQs linked to a learning unit' },
   { key: 'question_pattern_id', label: 'Question Pattern', note: 'PYQs linked to a question pattern' },
-  { key: 'knowledge_record_id', label: 'Knowledge Record', note: 'PYQs linked directly to a knowledge record' },
 ];
 
 const toneClasses: Record<string, string> = {
@@ -72,7 +70,6 @@ const emptyCounts: Counts = {
     subtopic_id: { mapped: 0, remaining: 0 },
     learning_unit_id: { mapped: 0, remaining: 0 },
     question_pattern_id: { mapped: 0, remaining: 0 },
-    knowledge_record_id: { mapped: 0, remaining: 0 },
   },
 };
 
@@ -257,6 +254,13 @@ export default function KnowledgeOverviewPage() {
                   </tr>
                 );
               })}
+              <tr className="bg-slate-50/60">
+                <td className="px-5 py-4 md:px-7">
+                  <p className="text-sm font-semibold text-slate-800">Knowledge Record</p>
+                  <p className="mt-0.5 text-xs text-slate-400">No direct knowledge_record_id column exists on previous_year_questions</p>
+                </td>
+                <td colSpan={3} className="px-5 py-4 text-right text-xs font-semibold text-slate-500 md:px-7">Not tracked in this table</td>
+              </tr>
             </tbody>
           </table>
         </div>
