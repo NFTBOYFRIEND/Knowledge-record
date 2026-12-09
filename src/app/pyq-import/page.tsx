@@ -47,6 +47,22 @@ You MUST use a text-first extraction workflow. Do not begin by rendering or OCR-
 
 IMPORTANT: Embedded PDF text is the primary source for extraction. OCR is a fallback for specific pages or specific visual details that cannot be reliably recovered from embedded text. Never OCR the entire document by default.
 
+2A. CRITICAL: FULL-DOCUMENT QUESTION INVENTORY AND PAGE COVERAGE
+
+Before extracting any question, perform a document-wide inventory. This is a mandatory preflight step, not an optional summary.
+
+1. Inspect the embedded text of EVERY PDF page, including the first page and the final page. Do not begin extraction from the first page that happens to contain a clean block of selectable text.
+2. Identify every question-bearing page, including pages where question text or options are present only in page images. Advertisement pages and other non-question pages may be skipped, but they must not cause the surrounding question pages to be skipped.
+3. Identify the first question number, last question number, and complete question-number sequence. Determine the expected total from the paper itself, not from the number of questions that are easiest to extract.
+4. Build an internal page-to-question index: for each question number, record its PDF page and whether its text/options require selective OCR or image inspection.
+5. Check the beginning of the paper especially carefully. Never assume the first question appears on PDF page 1, but never skip PDF page 1 either. If Q1 or any early question is image-only, inspect that page image and recover it.
+6. Before returning a batch, compare the extracted question numbers against the expected sequence for that batch. A batch that starts at Q6 when the paper starts at Q1 is incomplete and MUST NOT be returned as a successful first batch.
+7. Do not use the first 50 questions that were successfully found as a substitute for questions Q1–Q50. The batch must be the next 50 questions in the paper's original numbering/order.
+8. If the PDF has unnumbered questions, determine their position from the page order and include them without inventing question numbers in the output.
+9. If a question is genuinely unreadable after targeted OCR and visual inspection, do not silently skip it or shift later questions forward. Preserve its position and report the extraction limitation only if the requested JSON structure cannot faithfully represent it.
+
+IMPORTANT: Complete the document-wide inventory before producing the first batch. Page coverage and question-number coverage are separate checks: reading every page does not prove that every question was extracted.
+
 3. CRITICAL: VISUAL ANSWER MARKING DETECTION
 
 You MUST inspect the actual visual appearance of the relevant PDF page whenever the official answer marking cannot be reliably established from embedded text. Do not rely exclusively on extracted text or OCR when visual evidence is required.
@@ -83,15 +99,16 @@ Never calculate, solve, infer, or guess an answer. Never use general knowledge o
 
 Before producing the output:
 1. Determine the total number of PDF pages.
-2. First inspect the embedded/selectable text for every page.
-3. Identify only the pages whose embedded text is missing, corrupted, incomplete, or unusable.
-4. Render and OCR only those specific pages.
-5. Inspect the relevant page visually when needed to identify official answer markings, including green ticks and red crosses.
-6. Extract the question text and all options.
-7. Match every green tick to the correct question and option.
-8. Ensure red crosses are not interpreted as correct answers.
-9. Check question order and ensure no question is missing or duplicated.
-10. Validate the complete JSON using strict JSON syntax.
+2. Inspect embedded/selectable text on EVERY page, including the first and last pages.
+3. Build the complete question inventory: first question, last question, expected total, and question-bearing PDF pages.
+4. Build an internal question-number-to-page index before extraction.
+5. Identify only pages whose embedded text is missing, corrupted, incomplete, or unusable, and selectively render/OCR those pages.
+6. Visually inspect the answer-marking area on EVERY question-bearing page when green ticks/red crosses are image-only or not reliably represented in embedded text. Do not leave answers null merely because text extraction omitted the visual marks.
+7. Extract the question text and all options in the original order.
+8. Match every green tick to the exact question and option; ensure red crosses are not interpreted as correct answers.
+9. Compare extracted question numbers with the expected sequence for the current batch. Confirm the first and last question numbers and verify that no number inside the range is missing or duplicated.
+10. Confirm that the batch begins at the correct next question. For the first batch, begin with the paper's first question; never skip to a later page/question.
+11. Validate the complete JSON using strict JSON syntax and confirm that the output has not been truncated.
 
 Do not skip pages because their text extraction appears empty or incomplete. Apply OCR to those specific pages. Do not render or OCR pages unnecessarily when their embedded text is sufficient.
 
@@ -157,16 +174,19 @@ Before sending the response, internally validate the JSON object:
 
 9. LARGE PDF HANDLING AND BATCH SIZE
 
-Extract and return up to 50 questions in a single response whenever the available PDF content and response limits permit.
+Extract and return up to 50 questions in a single response whenever the available PDF content and response limits permit. The target is 50 complete, consecutive questions, not an arbitrary group of 50 questions.
 
-- If the PDF contains 50 or fewer questions, return all questions in one response.
-- If the PDF contains more than 50 questions, return the next sequential batch of up to 50 questions in one response.
-- Do not intentionally limit a batch to five questions.
-- Each response must independently contain exactly one complete JSON object inside one \`\`\`json code block.
-- Maintain original page and question order across batches.
-- Continue from the exact point where the previous batch ended. Never repeat earlier questions.
+- If the PDF contains 50 or fewer questions, return ALL questions in one response.
+- If the PDF contains more than 50 questions, the FIRST response must contain questions 1–50 of the paper's actual question sequence (or the first 50 questions if numbering is not printed). Do not start at Q6, Q11, or any later question just because earlier questions are image-based or difficult to parse.
+- The SECOND response must contain the next consecutive questions, e.g. Q51–Q100. Continue sequentially until the final question has been extracted.
+- Use the document-wide inventory and page-to-question index to locate questions across page breaks and non-question/advertisement pages.
+- Do not intentionally limit a batch to five questions or stop at a page boundary before reaching 50 when more complete questions can fit.
+- Each response must independently contain exactly one complete JSON object inside one fenced JSON code block.
+- Maintain original page and question order across batches. Never skip a question, repeat an earlier question, or renumber questions.
+- Before returning, verify the exact expected question range and count for that batch. For example, a first batch Q1–Q50 must contain 50 questions, with no gaps; a second batch Q51–Q100 must contain the next 50.
 - Do not combine multiple batches into one response and do not append continuation notes outside the JSON code block.
-- If the response/token limit prevents 50 complete questions, return the largest complete sequential batch that fits. Never truncate a question or JSON object to reach 50.
+- If the response/token limit prevents 50 complete questions, return the largest complete sequential batch that fits, starting at the correct next question. Never skip difficult questions to fill the batch and never truncate a question or JSON object to reach 50.
+- If a question cannot be recovered, preserve its place in the sequence and do not silently replace it with the next question. Do not falsely report a complete 50-question range when any question is missing.
 - Do not sacrifice answer-marking verification, extraction accuracy, or JSON validity to increase batch size.
 - Never claim that the entire PDF has been extracted when only one batch has been returned.
 
