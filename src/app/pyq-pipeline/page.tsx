@@ -3,6 +3,8 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
+type ExamOption = { id: string; name: string };
+
 type UploadResult = {
   success?: boolean;
   exam_name?: string;
@@ -18,6 +20,10 @@ type UploadResult = {
 
 export default function PyqPipelinePage() {
   const [examName, setExamName] = useState('');
+  const [selectedExamId, setSelectedExamId] = useState('');
+  const [examOptions, setExamOptions] = useState<ExamOption[]>([]);
+  const [examOptionsLoading, setExamOptionsLoading] = useState(true);
+  const [examOptionsError, setExamOptionsError] = useState('');
   const [year, setYear] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -49,13 +55,28 @@ export default function PyqPipelinePage() {
     void refreshRemaining();
   }, [refreshRemaining]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadExams() {
+      setExamOptionsLoading(true);
+      setExamOptionsError('');
+      const { data, error } = await supabase.from('target_exams').select('id, name').eq('active', true).order('name');
+      if (cancelled) return;
+      if (error) setExamOptionsError(error.message);
+      else setExamOptions((data || []) as ExamOption[]);
+      setExamOptionsLoading(false);
+    }
+    void loadExams();
+    return () => { cancelled = true; };
+  }, []);
+
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setUploadError('');
     setUploadResult(null);
 
-    if (!examName.trim()) {
-      setUploadError('Enter the exam name.');
+    if (!selectedExamId || !examName.trim()) {
+      setUploadError('Select an exam from the target exams dropdown.');
       return;
     }
     if (!/^\d{4}$/.test(year)) {
@@ -80,6 +101,7 @@ export default function PyqPipelinePage() {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('exam_name', examName.trim());
+      formData.append('exam_id', selectedExamId);
       formData.append('year', year);
 
       const { data, error } = await supabase.functions.invoke<UploadResult>('extract-pyq-pdf', {
@@ -143,14 +165,18 @@ export default function PyqPipelinePage() {
             <label htmlFor="exam-name" className="mb-2 block text-sm font-semibold text-slate-700">
               Exam name
             </label>
-            <input
+            <select
               id="exam-name"
-              value={examName}
-              onChange={(event) => setExamName(event.target.value)}
-              placeholder="e.g. SSC CHSL"
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              value={selectedExamId}
+              onChange={(event) => { const exam = examOptions.find(item => item.id === event.target.value); setSelectedExamId(event.target.value); setExamName(exam?.name || ''); }}
+              disabled={examOptionsLoading || !!examOptionsError}
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 disabled:bg-slate-100"
               required
-            />
+            >
+              <option value="">{examOptionsLoading ? 'Loading target exams…' : 'Select an exam'}</option>
+              {examOptions.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+            </select>
+            {examOptionsError && <p className="mt-1 text-xs text-red-600">Could not load target exams: {examOptionsError}</p>}
           </div>
 
           <div>
@@ -214,12 +240,11 @@ export default function PyqPipelinePage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
             <p className="max-w-xl text-xs leading-5 text-slate-500">
-              This step only extracts selectable PDF text and stores question chunks. It does not
-              call Groq, run OCR, or insert into previous_year_questions.
+              This upload step currently extracts selectable PDF text and stores raw question chunks. Selective OCR and AI processing are not connected in the deployed Edge Function yet.
             </p>
             <button
               type="submit"
-              disabled={uploading || !file || !examName.trim() || !/^\d{4}$/.test(year)}
+              disabled={uploading || !file || !selectedExamId || !/^\d{4}$/.test(year)}
               className="inline-flex min-w-44 items-center justify-center rounded-xl bg-blue-700 px-6 py-3 font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               {uploading ? 'Extracting PDF…' : 'Upload & extract PDF'}
@@ -233,7 +258,7 @@ export default function PyqPipelinePage() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-violet-700">Step 2</p>
             <h2 className="mt-1 text-lg font-bold text-slate-900">AI batch processing</h2>
-            <p className="mt-1 text-sm text-slate-500">Reserved for Edge Function 2 · Manual batches of five</p>
+            <p className="mt-1 text-sm text-slate-500">Reserved for Edge Function 2 · Batches of up to 50 questions</p>
           </div>
           <div className="min-w-36 rounded-xl bg-slate-50 px-4 py-3 text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Unprocessed</p>
@@ -255,9 +280,9 @@ export default function PyqPipelinePage() {
           <div className="rounded-xl border border-dashed border-violet-200 bg-violet-50/60 p-5 md:p-6">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="max-w-2xl">
-                <h3 className="font-bold text-slate-900">Process next 5 questions</h3>
+                <h3 className="font-bold text-slate-900">Process next 50 questions</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">
-                  The next function will select up to five rows where <code className="rounded bg-white px-1.5 py-0.5 text-xs">processed = false</code>,
+                  The next function will select up to 50 rows where <code className="rounded bg-white px-1.5 py-0.5 text-xs">processed = false</code>,
                   send them for structured extraction, and import only the approved five fields into the existing PYQ table.
                 </p>
               </div>
@@ -271,7 +296,7 @@ export default function PyqPipelinePage() {
               </button>
             </div>
             <div className="mt-5 grid gap-2 sm:grid-cols-5">
-              {['Question 1', 'Question 2', 'Question 3', 'Question 4', 'Question 5'].map((label) => (
+              {Array.from({ length: 50 }, (_, index) => `Question ${index + 1}`).map((label) => (
                 <div key={label} className="rounded-lg border border-violet-100 bg-white px-3 py-3 text-center">
                   <div className="mx-auto mb-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">—</div>
                   <p className="text-xs font-semibold text-slate-500">{label}</p>
