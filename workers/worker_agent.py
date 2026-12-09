@@ -94,6 +94,14 @@ class LocalWorker:
         if not rows:
             return None
         command = rows[0]
+        requested_at = datetime.fromisoformat(command["requested_at"].replace("Z", "+00:00"))
+        if (datetime.now(timezone.utc) - requested_at).total_seconds() > 120:
+            self.db.table("ai_worker_commands").update({
+                "status": "cancelled",
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "error": "Command expired before the local worker claimed it.",
+            }).eq("id", command["id"]).eq("status", "pending").execute()
+            return None
         claimed = (
             self.db.table("ai_worker_commands")
             .update({"status": "claimed", "claimed_at": datetime.now(timezone.utc).isoformat()})
