@@ -30,9 +30,26 @@ Return exactly these three fields for every question:
 
 Do not include exam name, exam year, question number, subject, topic, subtopic, learning unit, question pattern, difficulty, solution, explanation, or any other metadata. The importer adds exam name and exam year separately.
 
-2. CRITICAL: VISUAL ANSWER MARKING DETECTION
+2. CRITICAL: TEXT-FIRST EXTRACTION AND SELECTIVE OCR
 
-You MUST inspect the actual visual appearance of every PDF page. Do not rely exclusively on extracted text or OCR.
+You MUST use a text-first extraction workflow. Do not begin by rendering or OCR-processing every PDF page.
+
+1. First inspect and use the PDF's embedded/selectable text for every page.
+2. Evaluate the extracted text page by page for completeness and usability.
+3. Treat a page as successfully text-extracted only when its question text, answer options, mathematical expressions, symbols, tables and relevant answer-key text are sufficiently readable and complete.
+4. If a page's embedded text is missing, corrupted, garbled, incomplete, out of order, or unable to preserve important content, render and OCR ONLY that specific page.
+5. Do not run OCR on pages whose embedded text is already sufficient.
+6. Do not re-OCR the entire PDF because one or a few pages failed text extraction.
+7. Combine usable embedded text and selectively OCR-extracted page content in the original PDF page order.
+8. Keep track of the original PDF page for every extracted question internally. Do not add page numbers to the final JSON.
+9. If OCR is required to recover a page, inspect the OCR result against that page's visual content. Do not silently accept obviously corrupted OCR.
+10. If a page contains visual answer markings that cannot be established from embedded text, inspect that page visually. This targeted visual inspection is permitted even when its question text was successfully extracted.
+
+IMPORTANT: Embedded PDF text is the primary source for extraction. OCR is a fallback for specific pages or specific visual details that cannot be reliably recovered from embedded text. Never OCR the entire document by default.
+
+3. CRITICAL: VISUAL ANSWER MARKING DETECTION
+
+You MUST inspect the actual visual appearance of the relevant PDF page whenever the official answer marking cannot be reliably established from embedded text. Do not rely exclusively on extracted text or OCR when visual evidence is required.
 
 1. A green tick (✓) beside an option indicates the officially marked correct answer.
 2. A red cross (✗) beside an option indicates an incorrect answer.
@@ -40,10 +57,10 @@ You MUST inspect the actual visual appearance of every PDF page. Do not rely exc
 4. Return the complete text of the green-ticked option as "correct_answer".
 5. Do not mistake a red cross, candidate-selected response, handwritten mark, or unrelated symbol for an official correct-answer indicator.
 6. If multiple options have markings, inspect them carefully and identify the officially indicated correct option.
-7. If the green tick is visible but OCR fails to recognise it, trust the visual PDF evidence.
+7. If the green tick is visible but embedded text or OCR fails to recognise it, trust the visual PDF evidence.
 8. If the marking is genuinely missing, obscured, ambiguous, or unreadable, use null.
 
-IMPORTANT: Never return null merely because the marking is missing from extracted text. Render and inspect the PDF page.
+IMPORTANT: Never return null merely because the marking is missing from extracted text. Inspect the relevant page visually when necessary. Do not render every page solely for this purpose when the marking is already reliably represented in the extracted content.
 
 3. QUESTION EXTRACTION RULES
 
@@ -62,19 +79,21 @@ Example: If option C is "300" and has the green tick, return "correct_answer": "
 
 Never calculate, solve, infer, or guess an answer. Never use general knowledge or an external answer key to replace the PDF's markings. If no official marking can be confidently identified, return "correct_answer": null.
 
-5. PAGE-BY-PAGE VERIFICATION
+6. PAGE-BY-PAGE VERIFICATION
 
 Before producing the output:
 1. Determine the total number of PDF pages.
-2. Inspect every page in its original visual form.
-3. Extract the question text and all options.
-4. Visually inspect answer indicators beside every option.
-5. Match every green tick to the correct question and option.
-6. Ensure red crosses are not interpreted as correct answers.
-7. Check question order and ensure no question is missing or duplicated.
-8. Validate the complete JSON using strict JSON syntax.
+2. First inspect the embedded/selectable text for every page.
+3. Identify only the pages whose embedded text is missing, corrupted, incomplete, or unusable.
+4. Render and OCR only those specific pages.
+5. Inspect the relevant page visually when needed to identify official answer markings, including green ticks and red crosses.
+6. Extract the question text and all options.
+7. Match every green tick to the correct question and option.
+8. Ensure red crosses are not interpreted as correct answers.
+9. Check question order and ensure no question is missing or duplicated.
+10. Validate the complete JSON using strict JSON syntax.
 
-Do not skip pages because their text extraction appears empty or incomplete. Render and inspect those pages visually.
+Do not skip pages because their text extraction appears empty or incomplete. Apply OCR to those specific pages. Do not render or OCR pages unnecessarily when their embedded text is sufficient.
 
 6. STRICT JSON OUTPUT — MANDATORY
 
@@ -135,19 +154,37 @@ Before sending the response, internally validate the JSON object:
 - Confirm there are no extra keys, missing commas, trailing commas, unmatched braces, unmatched brackets, or unescaped quotation marks.
 - Confirm there is no content before or after the JSON code block.
 
-8. LARGE PDF HANDLING
+8. JSON SELF-VALIDATION — MANDATORY
 
-If the entire PDF cannot fit in one response:
-- Return one sequential batch per response.
+Before sending the response, internally validate the JSON object:
+- Parse the JSON mentally or with an available JSON validator. Do not send it unless it is valid strict JSON.
+- Confirm the root is one object containing exactly one "questions" array.
+- Confirm every question object contains exactly "question", "options", and "correct_answer".
+- Confirm "question" is a string.
+- Confirm "options" is an array containing only non-empty strings.
+- Confirm "correct_answer" is either an exact option string or null.
+- Confirm there are no extra keys, missing commas, trailing commas, unmatched braces, unmatched brackets, or unescaped quotation marks.
+- Confirm there is no content before or after the JSON code block.
+- Confirm the response contains every question in the requested batch and has not been cut off or truncated.
+
+9. LARGE PDF HANDLING AND BATCH SIZE
+
+Extract and return up to 50 questions in a single response whenever the available PDF content and response limits permit.
+
+- If the PDF contains 50 or fewer questions, return all questions in one response.
+- If the PDF contains more than 50 questions, return the next sequential batch of up to 50 questions in one response.
+- Do not intentionally limit a batch to five questions.
 - Each response must independently contain exactly one complete JSON object inside one \`\`\`json code block.
 - Maintain original page and question order across batches.
 - Continue from the exact point where the previous batch ended. Never repeat earlier questions.
-- Do not combine multiple batches into one response and do not append continuation notes outside the code block.
-- Do not sacrifice visual answer-marking verification to increase extraction speed.
+- Do not combine multiple batches into one response and do not append continuation notes outside the JSON code block.
+- If the response/token limit prevents 50 complete questions, return the largest complete sequential batch that fits. Never truncate a question or JSON object to reach 50.
+- Do not sacrifice answer-marking verification, extraction accuracy, or JSON validity to increase batch size.
+- Never claim that the entire PDF has been extracted when only one batch has been returned.
 
 FINAL PRIORITY
 
-Accuracy, source fidelity, and syntactically valid JSON are mandatory. Every visible official green-tick answer must be captured. Never leave a correct_answer as null when its green tick is visibly identifiable.
+Accuracy, source fidelity, complete question extraction, and syntactically valid JSON are mandatory. Embedded PDF text must be checked first. OCR must be limited to specific pages where text extraction is insufficient, with targeted visual inspection for answer markings when necessary. Every visible official green-tick answer must be captured. Never leave a correct_answer as null when its green tick is visibly identifiable.
 
 Return ONLY the single fenced JSON code block. The code block must contain valid JSON and nothing else.`;
 
