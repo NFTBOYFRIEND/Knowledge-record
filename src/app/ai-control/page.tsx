@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Activity, Bot, CircleStop, Clock3, KeyRound, Pause, Play, RefreshCw, Server, ShieldCheck, Zap } from "lucide-react";
 
 type QueueStats = { pending: number | null; total: number | null; processed: number | null };
+type WorkerSnapshot = { worker: { online: boolean; status: string; hostname: string; last_seen_at: string; active_action: string | null } | null; commands: Array<{id:string;action:string;status:string;requested_at:string;completed_at:string|null;error:string|null}>; worker_id:string };
 type Provider = { id: string; name: string; model: string; baseUrl: string; rpm: string; tpm: string; maxOutput: string; concurrency: string };
 
 const initialProviders: Provider[] = [
@@ -25,6 +26,13 @@ export default function AiControlCenter() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ok:boolean;message:string;duration?:number;body?:string}|null>(null);
   const [controlNotice, setControlNotice] = useState("");
+  const [controlToken, setControlToken] = useState("");
+  const [workerSnapshot, setWorkerSnapshot] = useState<WorkerSnapshot | null>(null);
+  const [workerError, setWorkerError] = useState("");
+  const [workerLoading, setWorkerLoading] = useState(false);
+  const [workerAction, setWorkerAction] = useState("start_both");
+  const [batchLimit, setBatchLimit] = useState("10");
+  const [commandBusy, setCommandBusy] = useState(false);
 
   const refreshQueue = useCallback(async () => {
     setRefreshing(true); setQueueError("");
@@ -44,6 +52,54 @@ export default function AiControlCenter() {
 
   useEffect(() => { void refreshQueue(); }, [refreshQueue]);
 
+  const refreshWorker = useCallback(async () => {
+    if (!controlToken.trim()) return;
+    setWorkerLoading(true);
+    try {
+      const response = await fetch("/api/worker", {
+        headers: { Authorization: `Bearer ${controlToken.trim()}` },
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      setWorkerSnapshot(data);
+      setWorkerError("");
+    } catch (error) {
+      setWorkerError(error instanceof Error ? error.message : "Could not read worker status.");
+    } finally {
+      setWorkerLoading(false);
+    }
+  }, [controlToken]);
+
+  useEffect(() => {
+    if (!controlToken.trim()) return;
+    void refreshWorker();
+    const timer = window.setInterval(() => void refreshWorker(), 4000);
+    return () => window.clearInterval(timer);
+  }, [controlToken, refreshWorker]);
+
+  async function sendWorkerCommand(action: string, args: Record<string, unknown> = {}) {
+    if (!controlToken.trim()) { setWorkerError("Enter the operations control token first."); return; }
+    setCommandBusy(true); setControlNotice("");
+    try {
+      const response = await fetch("/api/worker", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${controlToken.trim()}` },
+        body: JSON.stringify({ action, args }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      setControlNotice(`${action.replaceAll("_", " ")} queued · ${data.command.id}`);
+      await refreshWorker();
+    } catch (error) {
+      setWorkerError(error instanceof Error ? error.message : "Could not send worker command.");
+    } finally {
+      setCommandBusy(false);
+    }
+  }
+
+  const workerStatus = workerSnapshot?.worker?.online ? workerSnapshot.worker.status : "offline";
+  const workerBusy = workerStatus === "running" || workerStatus === "paused" || workerStatus === "stopping";
   const selected = providers.find(item => item.id === provider)!;
   function updateProvider(patch: Partial<Provider>) {
     setProviders(current => current.map(item => item.id === provider ? { ...item, ...patch } : item));
@@ -81,18 +137,31 @@ export default function AiControlCenter() {
 
     <section className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2"><Server className="text-violet-700"/><h2 className="text-lg font-bold">Worker controls</h2><span className="ml-auto rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Not connected</span></div>
-        <div className="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4"><p className="font-semibold text-amber-900">Worker-control protocol required</p><p className="mt-1 text-sm leading-6 text-amber-800">The Python worker package is now available in workers/ (shared router, Sub Mapping and Qwen). Run it locally with the supplied Windows launchers. This dashboard does not yet have a secure command channel to your PC, so remote start/pause/resume/stop controls remain disabled.</p></div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button disabled className="inline-flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800 opacity-60"><Pause size={16}/> Pause</button>
-          <button disabled className="inline-flex items-center gap-2 rounded-lg bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-800 opacity-60"><Play size={16}/> Resume</button>
-          <button disabled className="inline-flex items-center gap-2 rounded-lg bg-rose-100 px-4 py-2 text-sm font-bold text-rose-800 opacity-60"><CircleStop size={16}/> Stop worker</button>
+        <div className="flex items-center gap-2"><Server className="text-violet-700"/><h2 className="text-lg font-bold">Local worker controls</h2><span className={`ml-auto rounded-full px-3 py-1 text-xs font-bold ${workerStatus==="running"?"bg-emerald-100 text-emerald-800":workerStatus==="paused"?"bg-amber-100 text-amber-800":"bg-slate-100 text-slate-600"}`}>{workerStatus}</span></div>
+        <div className="mt-4">
+          <label className="text-sm font-semibold">Operations control token<input type="password" autoComplete="off" value={controlToken} onChange={e=>{setControlToken(e.target.value);setWorkerSnapshot(null);setWorkerError("");}} className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-mono text-sm" placeholder="Enter OPS_CONTROL_TOKEN (not a Supabase key)"/></label>
+          <p className="mt-1 text-xs text-slate-500">Held in page memory only. The server validates it; your Supabase service-role key never reaches this browser.</p>
         </div>
-        <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><p className="font-semibold">Run locally on Windows</p><p className="mt-1">Clone this feature branch, follow workers/README.md, then use workers\\run_sub_mapping.bat, workers\\run_qwen.bat, or workers\\run_both.bat. The full pipeline runs Sub Mapping first and Qwen second.</p><p className="mt-2 text-xs text-amber-800">Both processors perform live Supabase writes. Start with a small test batch.</p></div><p className="mt-4 text-xs text-slate-500">Queue counts are live Supabase queries. Worker status and throughput will become live after a secure local-agent command and heartbeat channel is implemented.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_120px]">
+          <label className="text-sm font-semibold">Workflow<select value={workerAction} onChange={e=>setWorkerAction(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="start_both">Both workflows (sequential)</option><option value="start_sub_mapping">Sub Mapping only</option><option value="start_qwen">Qwen only</option></select></label>
+          {workerAction==="start_sub_mapping" ? <label className="text-sm font-semibold">Limit<input type="number" min="1" max="10000" value={batchLimit} onChange={e=>setBatchLimit(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 p-3"/></label> : <div className="self-end text-xs text-slate-500">Live DB writes</div>}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button onClick={()=>void sendWorkerCommand(workerAction,workerAction==="start_sub_mapping"?{limit:Number(batchLimit)}:{})} disabled={commandBusy||workerBusy||!controlToken.trim()} className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:opacity-40"><Play size={16}/> Start workflow</button>
+          <button onClick={()=>void sendWorkerCommand("pause")} disabled={commandBusy||workerStatus!=="running"} className="inline-flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800 disabled:opacity-40"><Pause size={16}/> Pause</button>
+          <button onClick={()=>void sendWorkerCommand("resume")} disabled={commandBusy||workerStatus!=="paused"} className="inline-flex items-center gap-2 rounded-lg bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-800 disabled:opacity-40"><Play size={16}/> Resume</button>
+          <button onClick={()=>void sendWorkerCommand("stop")} disabled={commandBusy||!workerBusy} className="inline-flex items-center gap-2 rounded-lg bg-rose-100 px-4 py-2 text-sm font-bold text-rose-800 disabled:opacity-40"><CircleStop size={16}/> Stop</button>
+          <button onClick={()=>void refreshWorker()} disabled={workerLoading||!controlToken.trim()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-40"><RefreshCw size={15} className={workerLoading?"animate-spin":""}/> Refresh</button>
+        </div>
+        {controlNotice&&<p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{controlNotice}</p>}
+        {workerError&&<p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{workerError}</p>}
+        {workerSnapshot?.worker&&<div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{workerSnapshot.worker.hostname}</strong><span className="text-slate-500">ID: {workerSnapshot.worker_id}</span></div><p className="mt-1 text-slate-600">Current task: {workerSnapshot.worker.active_action||"None"} · Last heartbeat: {new Date(workerSnapshot.worker.last_seen_at).toLocaleTimeString()}</p></div>}
+        <div className="mt-4"><p className="mb-2 text-sm font-bold">Recent commands</p>{workerSnapshot?.commands?.length ? <ul className="space-y-2">{workerSnapshot.commands.slice(0,6).map(command=><li key={command.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-2 text-xs"><span className="font-semibold">{command.action.replaceAll("_"," ")}</span><span className="text-slate-500">{command.status}</span>{command.error&&<span className="w-full text-rose-700">{command.error}</span>}</li>)}</ul> : <p className="text-xs text-slate-500">Enter the token to load worker status and command history.</p>}</div>
+        <p className="mt-4 text-xs leading-5 text-amber-800">Both processors write directly to Supabase. Start with a small Sub Mapping limit. Pause/resume are process-level controls; stopping does not roll back completed writes.</p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2"><Bot className="text-violet-700"/><h2 className="text-lg font-bold">Worker integration checklist</h2></div>
-        <ul className="mt-4 space-y-3 text-sm text-slate-600"><li>✓ Shared AI router and both Python processors added under workers/</li><li>✓ Independent Windows launchers and sequential run_both.bat added</li><li>□ Local worker heartbeat and status reporting</li><li>□ Secure command channel for start / pause / resume / stop</li><li>□ Live worker throughput and provider telemetry</li></ul>
+        <ul className="mt-4 space-y-3 text-sm text-slate-600"><li>✓ Shared AI router and both Python processors added</li><li>✓ Local agent heartbeat and command polling</li><li>✓ Token-protected dashboard command API</li><li>✓ Start / pause / resume / stop actions</li><li>□ Detailed live throughput and provider telemetry</li></ul>
       </div>
     </section>
 
