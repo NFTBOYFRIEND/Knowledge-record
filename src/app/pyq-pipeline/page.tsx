@@ -282,8 +282,7 @@ export default function PyqPipelinePage() {
               <div className="max-w-2xl">
                 <h3 className="font-bold text-slate-900">Process next 50 questions</h3>
                 <p className="mt-1 text-sm leading-6 text-slate-600">
-                  The next function will select up to 50 rows where <code className="rounded bg-white px-1.5 py-0.5 text-xs">processed = false</code>,
-                  send them for structured extraction, and import only the approved five fields into the existing PYQ table.
+                  Planned batch size: up to 50 raw questions per AI request. The processing Edge Function is not connected yet, so no AI extraction or PYQ insertion happens from this screen today.
                 </p>
               </div>
               <button
@@ -295,17 +294,8 @@ export default function PyqPipelinePage() {
                 Function 2 not connected
               </button>
             </div>
-            <div className="mt-5 grid gap-2 sm:grid-cols-5">
-              {Array.from({ length: 50 }, (_, index) => `Question ${index + 1}`).map((label) => (
-                <div key={label} className="rounded-lg border border-violet-100 bg-white px-3 py-3 text-center">
-                  <div className="mx-auto mb-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">—</div>
-                  <p className="text-xs font-semibold text-slate-500">{label}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">Waiting</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-slate-500">
-              After each batch completes, this area will show the five question statuses and the button will become available for the next batch.
+            <p className="mt-4 rounded-lg border border-violet-100 bg-white p-3 text-xs leading-5 text-slate-600">
+              Required processing sequence: embedded PDF text first, targeted OCR only for pages with insufficient text, then one structured JSON response containing up to 50 questions. The current deployed upload function still performs text extraction only.
             </p>
           </div>
         </div>
