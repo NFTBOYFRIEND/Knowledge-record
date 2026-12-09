@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { parseQuestionJson, stripJsonFence, validateQuestionJson, type ImportIssue } from '@/lib/question-json-validation';
 
+type ExamOption = { id: string; name: string };
+
 type PreparedQuestion = {
   exam_name: string;
   exam_year: number;
@@ -152,10 +154,26 @@ Return ONLY the single fenced JSON code block. The code block must contain valid
 export default function PyqImportPage() {
   const [jsonText, setJsonText] = useState('');
   const [examName, setExamName] = useState('');
+  const [selectedExamId, setSelectedExamId] = useState('');
+  const [examOptions, setExamOptions] = useState<ExamOption[]>([]);
+  const [examOptionsLoading, setExamOptionsLoading] = useState(true);
+  const [examOptionsError, setExamOptionsError] = useState('');
   const [examYear, setExamYear] = useState('');
 
   useEffect(() => {
     setExamYear(String(new Date().getFullYear()));
+    let cancelled = false;
+    async function loadExams() {
+      setExamOptionsLoading(true);
+      setExamOptionsError('');
+      const { data, error } = await supabase.from('target_exams').select('id, name').eq('active', true).order('name');
+      if (cancelled) return;
+      if (error) setExamOptionsError(error.message);
+      else setExamOptions((data || []) as ExamOption[]);
+      setExamOptionsLoading(false);
+    }
+    void loadExams();
+    return () => { cancelled = true; };
   }, []);
   const [prepared, setPrepared] = useState<PreparedQuestion[]>([]);
   const [issues, setIssues] = useState<ImportIssue[]>([]);
@@ -202,7 +220,7 @@ export default function PyqImportPage() {
       const finalExamName = examName.trim();
       const finalYear = Number(examYear);
       const metadataIssues: ImportIssue[] = [];
-      if (!finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Enter the exam name in the form above.' });
+      if (!selectedExamId || !finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Select an exam from the target exams dropdown.' });
       if (!Number.isInteger(finalYear) || finalYear < 1900 || finalYear > 2100) {
         metadataIssues.push({ path: 'exam_year', message: 'Enter a valid four-digit exam year.' });
       }
@@ -257,7 +275,7 @@ export default function PyqImportPage() {
         const finalExamName = examName.trim();
         const finalYear = Number(examYear);
         const metadataIssues: ImportIssue[] = [];
-        if (!finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Enter the exam name in the form above.' });
+        if (!selectedExamId || !finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Select an exam from the target exams dropdown.' });
         if (!Number.isInteger(finalYear) || finalYear < 1900 || finalYear > 2100) metadataIssues.push({ path: 'exam_year', message: 'Enter a valid four-digit exam year.' });
         setIssues(metadataIssues);
         if (!metadataIssues.length) {
@@ -298,7 +316,7 @@ export default function PyqImportPage() {
       const finalExamName = examName.trim();
       const finalYear = Number(examYear);
       const metadataIssues: ImportIssue[] = [];
-      if (!finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Enter the exam name in the form above.' });
+      if (!selectedExamId || !finalExamName) metadataIssues.push({ path: 'exam_name', message: 'Select an exam from the target exams dropdown.' });
       if (!Number.isInteger(finalYear) || finalYear < 1900 || finalYear > 2100) metadataIssues.push({ path: 'exam_year', message: 'Enter a valid four-digit exam year.' });
       setJsonText(nextText);
       setEditIndex(null);
@@ -334,7 +352,7 @@ export default function PyqImportPage() {
         const chunk = uniqueQuestions.slice(i, i + 100);
         const { data, error } = await supabase.from('previous_year_questions')
           .select('question')
-          .eq('exam_name', examName)
+          .eq('exam_id', selectedExamId)
           .eq('exam_year', Number(examYear))
           .in('question', chunk);
         if (error) throw error;
@@ -351,6 +369,7 @@ export default function PyqImportPage() {
           return true;
         })
         .map(q => ({
+          exam_id: selectedExamId,
           exam_name: q.exam_name,
           exam_year: q.exam_year,
           question: q.question,
@@ -404,7 +423,11 @@ export default function PyqImportPage() {
 
         <section className="mb-6 grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">Exam name
-            <input value={examName} onChange={e => setExamName(e.target.value)} placeholder="e.g. SSC CHSL Tier-I" className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-normal outline-none focus:border-blue-500" />
+            <select value={selectedExamId} onChange={e => { const exam = examOptions.find(item => item.id === e.target.value); setSelectedExamId(e.target.value); setExamName(exam?.name || ''); setPrepared([]); setParsed(false); setIssues([]); }} disabled={examOptionsLoading || !!examOptionsError} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3 font-normal outline-none focus:border-blue-500 disabled:bg-slate-100">
+              <option value="">{examOptionsLoading ? 'Loading target exams…' : 'Select an exam'}</option>
+              {examOptions.map(exam => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+            </select>
+            {examOptionsError && <span className="mt-1 block text-xs text-red-600">Could not load target exams: {examOptionsError}</span>}
           </label>
           <label className="text-sm font-semibold text-slate-700">Exam year
             <input type="number" min="1900" max="2100" value={examYear} onChange={e => setExamYear(e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-normal outline-none focus:border-blue-500" />
@@ -441,7 +464,7 @@ export default function PyqImportPage() {
           <section className="mb-6 rounded-xl border bg-white p-4">
             <p className="text-sm text-slate-500">Questions ready for import</p>
             <p className="text-2xl font-bold">{prepared.length}</p>
-            <p className="mt-1 text-xs text-slate-500">Database payload is restricted to exam_name, exam_year, question, options and correct_answer.</p>
+            <p className="mt-1 text-xs text-slate-500">Database payload includes the selected target_exams.id as exam_id, plus exam_name, exam_year, question, options and correct_answer.</p>
           </section>
 
           {issues.length > 0 && <section className="mb-6 rounded-xl border border-red-200 bg-red-50 p-5">
@@ -482,7 +505,7 @@ export default function PyqImportPage() {
           <section className="mb-8 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
               <div><h2 className="text-lg font-bold">2. Import preview</h2><p className="text-sm text-slate-500">{examName} · {examYear}</p></div>
-              <button onClick={handleImport} disabled={loading || issues.length > 0 || prepared.length === 0} className="rounded-lg bg-emerald-700 px-6 py-3 font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">{loading ? 'Importing…' : 'Confirm & import PYQs'}</button>
+              <button onClick={handleImport} disabled={loading || !selectedExamId || issues.length > 0 || prepared.length === 0} className="rounded-lg bg-emerald-700 px-6 py-3 font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">{loading ? 'Importing…' : 'Confirm & import PYQs'}</button>
             </div>
             <div className="max-h-[560px] overflow-auto">
               <table className="w-full min-w-[850px] text-left text-sm">
