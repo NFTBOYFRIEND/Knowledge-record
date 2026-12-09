@@ -82,17 +82,17 @@ export default function AiControlCenter() {
     <section className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2"><Server className="text-violet-700"/><h2 className="text-lg font-bold">Worker controls</h2><span className="ml-auto rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Not connected</span></div>
-        <div className="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4"><p className="font-semibold text-amber-900">Worker-control protocol required</p><p className="mt-1 text-sm leading-6 text-amber-800">This repository currently has no registered Python worker heartbeat or job-control endpoint. The controls below are intentionally disabled so they cannot falsely report that processing has paused or stopped.</p></div>
+        <div className="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4"><p className="font-semibold text-amber-900">Worker-control protocol required</p><p className="mt-1 text-sm leading-6 text-amber-800">The Python worker package is now available in workers/ (shared router, Sub Mapping and Qwen). Run it locally with the supplied Windows launchers. This dashboard does not yet have a secure command channel to your PC, so remote start/pause/resume/stop controls remain disabled.</p></div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button disabled className="inline-flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800 opacity-60"><Pause size={16}/> Pause</button>
           <button disabled className="inline-flex items-center gap-2 rounded-lg bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-800 opacity-60"><Play size={16}/> Resume</button>
           <button disabled className="inline-flex items-center gap-2 rounded-lg bg-rose-100 px-4 py-2 text-sm font-bold text-rose-800 opacity-60"><CircleStop size={16}/> Stop worker</button>
         </div>
-        <p className="mt-4 text-xs text-slate-500">Queue counts are live Supabase queries; worker status and throughput will become live after the Python process reports heartbeat, batch counters and current job state.</p>
+        <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><p className="font-semibold">Run locally on Windows</p><p className="mt-1">Clone this feature branch, follow workers/README.md, then use workers\\run_sub_mapping.bat, workers\\run_qwen.bat, or workers\\run_both.bat. The full pipeline runs Sub Mapping first and Qwen second.</p><p className="mt-2 text-xs text-amber-800">Both processors perform live Supabase writes. Start with a small test batch.</p></div><p className="mt-4 text-xs text-slate-500">Queue counts are live Supabase queries. Worker status and throughput will become live after a secure local-agent command and heartbeat channel is implemented.</p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2"><Bot className="text-violet-700"/><h2 className="text-lg font-bold">Worker integration checklist</h2></div>
-        <ul className="mt-4 space-y-3 text-sm text-slate-600"><li>□ Python worker registration and heartbeat</li><li>□ Persistent job commands: pause / resume / stop</li><li>□ Batch checkpoints to avoid duplicate writes</li><li>□ Provider and request telemetry</li><li>□ Secure server-side start-job endpoint</li></ul>
+        <ul className="mt-4 space-y-3 text-sm text-slate-600"><li>✓ Shared AI router and both Python processors added under workers/</li><li>✓ Independent Windows launchers and sequential run_both.bat added</li><li>□ Local worker heartbeat and status reporting</li><li>□ Secure command channel for start / pause / resume / stop</li><li>□ Live worker throughput and provider telemetry</li></ul>
       </div>
     </section>
 
