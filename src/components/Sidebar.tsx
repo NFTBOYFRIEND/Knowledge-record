@@ -10,6 +10,7 @@ export default function Sidebar() {
     { name: 'Overview', path: '/overview' },
     { name: 'Curriculum Manager', path: '/' },
     { name: 'Knowledge Studio', path: '/studio' },
+    { name: 'AI Control Center', path: '/ai-control' },
     { name: 'GS Dashboard', path: '/dashboard' },
     { name: 'Single Unit Studio', path: '/unit-studio' },
     { name: 'PYQ PDF Pipeline', path: '/pyq-pipeline' },
