@@ -90,6 +90,18 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = adminClient();
+    const { data: heartbeat, error: heartbeatError } = await supabase
+      .from("ai_worker_heartbeats").select("status,last_seen_at")
+      .eq("worker_id", workerId()).maybeSingle();
+    if (heartbeatError) throw heartbeatError;
+    const heartbeatAge = heartbeat?.last_seen_at ? Date.now() - new Date(heartbeat.last_seen_at).getTime() : Infinity;
+    if (!heartbeat || heartbeatAge >= 20000) return json({ error: "Local worker is offline. Start workers\\run_agent.bat first." }, 409);
+    const active = heartbeat.status === "running" || heartbeat.status === "paused" || heartbeat.status === "stopping";
+    if (action.startsWith("start_") && active) return json({ error: "A workflow is already active on this worker." }, 409);
+    if (action === "pause" && heartbeat.status !== "running") return json({ error: "Worker is not running." }, 409);
+    if (action === "resume" && heartbeat.status !== "paused") return json({ error: "Worker is not paused." }, 409);
+    if (action === "stop" && !active) return json({ error: "No active workflow to stop." }, 409);
+
     const { data, error } = await supabase.from("ai_worker_commands").insert({
       worker_id: workerId(),
       action,
