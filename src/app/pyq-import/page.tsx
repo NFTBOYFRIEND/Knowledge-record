@@ -65,18 +65,25 @@ IMPORTANT: Complete the document-wide inventory before producing the first batch
 
 3. CRITICAL: VISUAL ANSWER MARKING DETECTION
 
-You MUST inspect the actual visual appearance of the relevant PDF page whenever the official answer marking cannot be reliably established from embedded text. Do not rely exclusively on extracted text or OCR when visual evidence is required.
+MANDATORY RULE: A text extraction that shows only a red-crossed option (for example, "Ans ✗ A. ...") is NOT a complete answer key and is NOT evidence that the correct answer is missing. You MUST inspect the rendered page image and check ALL options for that question before assigning null.
 
-1. A green tick (✓) beside an option indicates the officially marked correct answer.
-2. A red cross (✗) beside an option indicates an incorrect answer.
-3. Visually associate each green tick with the exact option and question.
-4. Return the complete text of the green-ticked option as "correct_answer".
-5. Do not mistake a red cross, candidate-selected response, handwritten mark, or unrelated symbol for an official correct-answer indicator.
-6. If multiple options have markings, inspect them carefully and identify the officially indicated correct option.
-7. If the green tick is visible but embedded text or OCR fails to recognise it, trust the visual PDF evidence.
-8. If the marking is genuinely missing, obscured, ambiguous, or unreadable, use null.
+1. Inspect the answer area in the rendered PDF image for EVERY question whenever answer marks are graphical, image-based, or incompletely represented in extracted text.
+2. Check the full vertical list of options A, B, C, and D (or every option that exists). Do not inspect only the first option or only the text line returned after "Ans".
+3. A green tick (✓) beside an option indicates the officially marked correct answer.
+4. A red cross (✗) beside an option indicates an incorrect answer. A red-crossed option does not identify the correct answer by itself, but it also does not mean the answer is unavailable.
+5. If extracted text contains "✗ A. [option]" and does not show the remaining marks, treat the answer-mark extraction as INCOMPLETE. Open/inspect the corresponding page image and locate the green tick among the other options.
+6. Visually associate the green tick with the exact option and question. Return the complete text of that green-ticked option as "correct_answer".
+7. Do not mistake a red cross, candidate-selected response, handwritten mark, or unrelated symbol for an official correct-answer indicator.
+8. If multiple options have markings, inspect them carefully and identify the officially indicated correct option.
+9. If a green tick is visible but embedded text or OCR fails to recognise it, trust the visual PDF evidence.
+10. Use null ONLY after checking the full rendered answer area and confirming that no correct-answer marking is visible, or that the marking is genuinely obscured/ambiguous/unreadable.
+11. Never set correct_answer to null merely because the text layer contains only red crosses, omits the green tick, or fails to extract the correct option.
 
-IMPORTANT: Never return null merely because the marking is missing from extracted text. Inspect the relevant page visually when necessary. Do not render every page solely for this purpose when the marking is already reliably represented in the extracted content.
+REQUIRED EXAMPLE:
+If the extracted text says "Ans ✗ A. ₹2,762" but the rendered page shows a green tick beside "C. ₹2,662", output:
+"correct_answer": "₹2,662"
+
+IMPORTANT: The rendered page image is authoritative for graphical answer marks. Text extraction is not sufficient for answer-key detection when the marks are visual.
 
 4. QUESTION EXTRACTION RULES
 
