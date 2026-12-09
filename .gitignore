@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Python worker artifacts
+/workers/.venv/
+/workers/logs/
+/workers/__pycache__/
+*.py[cod]
+!workers/.env.example
