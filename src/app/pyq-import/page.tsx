@@ -62,7 +62,7 @@ You MUST inspect the actual visual appearance of the relevant PDF page whenever 
 
 IMPORTANT: Never return null merely because the marking is missing from extracted text. Inspect the relevant page visually when necessary. Do not render every page solely for this purpose when the marking is already reliably represented in the extracted content.
 
-3. QUESTION EXTRACTION RULES
+4. QUESTION EXTRACTION RULES
 
 - Extract every visible question in original page order. Do not omit, duplicate, merge, or rearrange questions.
 - Preserve exact original wording, spelling, punctuation, mathematical expressions, symbols, numbers, units, tables, sequences, and option order.
@@ -71,7 +71,7 @@ IMPORTANT: Never return null merely because the marking is missing from extracte
 - For passage-based questions, include the relevant passage context with each question.
 - Preserve the original language. Do not translate, paraphrase, or correct the source.
 
-4. CORRECT ANSWER RULES
+5. CORRECT ANSWER RULES
 
 The "correct_answer" value must contain the exact text of the officially marked correct option, not its option letter unless the option itself consists only of that letter.
 
@@ -95,7 +95,7 @@ Before producing the output:
 
 Do not skip pages because their text extraction appears empty or incomplete. Apply OCR to those specific pages. Do not render or OCR pages unnecessarily when their embedded text is sufficient.
 
-6. STRICT JSON OUTPUT — MANDATORY
+7. STRICT JSON OUTPUT — MANDATORY
 
 The final response MUST contain exactly ONE JSON object, formatted inside ONE fenced JSON code block so the interface displays a copy button.
 
@@ -141,18 +141,6 @@ ABSOLUTE OUTPUT RULES:
 - Use valid JSON escaping for quotation marks, backslashes, and control characters.
 - Do not use trailing commas.
 - Do not use JavaScript syntax, single-quoted strings, or Markdown formatting inside the JSON.
-
-7. JSON SELF-VALIDATION — MANDATORY
-
-Before sending the response, internally validate the JSON object:
-- Parse the JSON mentally or with an available JSON validator. Do not send it unless it is valid strict JSON.
-- Confirm the root is one object containing exactly one "questions" array.
-- Confirm every question object contains exactly "question", "options", and "correct_answer".
-- Confirm "question" is a string.
-- Confirm "options" is an array containing only non-empty strings.
-- Confirm "correct_answer" is either an exact option string or null.
-- Confirm there are no extra keys, missing commas, trailing commas, unmatched braces, unmatched brackets, or unescaped quotation marks.
-- Confirm there is no content before or after the JSON code block.
 
 8. JSON SELF-VALIDATION — MANDATORY
 
